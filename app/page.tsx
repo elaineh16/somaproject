@@ -7,14 +7,10 @@ import { RouteMapGoogle } from "@/components/route-map-google"
 import { ImpactPanel } from "@/components/impact-panel"
 import { PickupTable, type PickupRequest } from "@/components/pickup-table"
 import type { HubLocation, FarmerLocation, OptimizedRoute } from "@/lib/route-types"
+import { getOptimalHubLocation } from "@/lib/hub-optimizer"
 
-// Tanzania: real lat/lng for hub and 5 farms
-const PROCESSING_HUB: HubLocation = {
-  lat: -6.135,
-  lng: 39.1833,
-  name: "Dar es Salaam Processing Hub",
-}
-
+// Tanzania: 5 farms with real lat/lng and production (kg). Hub is computed as
+// weighted average of farm positions by quantity so higher-yield farms pull the hub closer.
 const FARMERS: FarmerLocation[] = [
   { id: "f1", name: "Achieng Farm", lat: -2.5167, lng: 32.9, quantity: 320, risk: "low" },
   { id: "f2", name: "Baraka Grove", lat: -3.3869, lng: 36.6831, quantity: 180, risk: "medium" },
@@ -22,6 +18,9 @@ const FARMERS: FarmerLocation[] = [
   { id: "f4", name: "Duma Fields", lat: -8.9, lng: 33.45, quantity: 260, risk: "low" },
   { id: "f5", name: "Esther Plots", lat: -6.8167, lng: 37.6667, quantity: 520, risk: "critical" },
 ]
+
+/** Hub location optimized from farm positions weighted by production (reduces travel). */
+const PROCESSING_HUB = getOptimalHubLocation(FARMERS)
 
 const INITIAL_REQUESTS: PickupRequest[] = FARMERS.map((f) => ({
   id: f.id,

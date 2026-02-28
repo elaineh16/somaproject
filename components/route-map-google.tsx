@@ -23,6 +23,16 @@ const RISK_COLORS = {
   critical: "#ef4444",
 } as const
 
+/** Green hub pin (distinct from farm pins). */
+const HUB_PIN_COLOR = "#FF69B4"
+const HUB_PIN_STROKE = "#FF1493"
+
+/** First capital letter of a string. */
+function farmLetter(name: string): string {
+  const first = name.trim().charAt(0)
+  return first ? first.toUpperCase() : "?"
+}
+
 export function RouteMapGoogle({ farmers, hub, routes, isOptimized }: RouteMapGoogleProps) {
   const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || ""
 
@@ -86,13 +96,34 @@ export function RouteMapGoogle({ farmers, hub, routes, isOptimized }: RouteMapGo
           fullscreenControl: true,
         }}
       >
-        <Marker position={hubPosition} title={hub.name} label={{ text: "H", color: "white" }} />
+        <Marker
+          position={hubPosition}
+          title={hub.name}
+          label={{ text: "H", color: "white", fontWeight: "bold" }}
+          icon={{
+            path: 0, // SymbolPath.CIRCLE
+            scale: 14,
+            fillColor: HUB_PIN_COLOR,
+            fillOpacity: 1,
+            strokeColor: HUB_PIN_STROKE,
+            strokeWeight: 2,
+          }}
+        />
 
         {farmerPositions.map((f) => (
           <Marker
             key={f.id}
             position={f.position}
             title={`${f.name} - ${f.quantity}kg (${f.risk} risk)`}
+            label={{ text: farmLetter(f.name), color: "#0f172a", fontWeight: "bold" }}
+            icon={{
+              path: 0, // SymbolPath.CIRCLE
+              scale: 11,
+              fillColor: RISK_COLORS[f.risk],
+              fillOpacity: 1,
+              strokeColor: "#0f172a",
+              strokeWeight: 1.5,
+            }}
           />
         ))}
 

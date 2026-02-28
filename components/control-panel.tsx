@@ -34,6 +34,7 @@ export function ControlPanel({
       <div className="border-b border-border px-4 py-3">
         <h2 className="text-sm font-semibold text-foreground">Route Configuration</h2>
         <p className="text-xs text-muted-foreground mt-0.5">Set parameters for optimization</p>
+
       </div>
 
       <div className="flex-1 overflow-y-auto p-4">
@@ -68,7 +69,7 @@ export function ControlPanel({
               <div className="flex h-7 w-7 items-center justify-center rounded-md bg-primary/10">
                 <Gauge className="h-3.5 w-3.5 text-primary" />
               </div>
-              <Label className="text-xs font-medium text-foreground">Fleet Size</Label>
+              <Label className="text-xs font-medium text-foreground">Number of Trucks</Label>
             </div>
             <Slider
               value={[config.numVehicles]}
@@ -92,7 +93,7 @@ export function ControlPanel({
               <div className="flex h-7 w-7 items-center justify-center rounded-md bg-primary/10">
                 <Clock className="h-3.5 w-3.5 text-primary" />
               </div>
-              <Label className="text-xs font-medium text-foreground">Avg. Speed</Label>
+              <Label className="text-xs font-medium text-foreground">Truck Avg. Speed</Label>
             </div>
             <Slider
               value={[config.avgSpeed]}
