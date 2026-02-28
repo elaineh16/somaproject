@@ -3,32 +3,30 @@
 import { useState, useCallback } from "react"
 import { DashboardHeader } from "@/components/dashboard-header"
 import { ControlPanel } from "@/components/control-panel"
-import { RouteMap } from "@/components/route-map"
+import { RouteMapGoogle } from "@/components/route-map-google"
 import { ImpactPanel } from "@/components/impact-panel"
 import { PickupTable, type PickupRequest } from "@/components/pickup-table"
+import type { HubLocation, FarmerLocation, OptimizedRoute } from "@/lib/route-types"
 
-// --- Mock Data ---
-const PROCESSING_HUB = { x: 0.5, y: 0.45, name: "Mombasa Processing Hub" }
+// Tanzania: real lat/lng for hub and 5 farms
+const PROCESSING_HUB: HubLocation = {
+  lat: -6.135,
+  lng: 39.1833,
+  name: "Dar es Salaam Processing Hub",
+}
 
-const FARMERS = [
-  { id: "f1", name: "Achieng Farm", x: 0.15, y: 0.2, quantity: 320, risk: "low" as const },
-  { id: "f2", name: "Baraka Grove", x: 0.25, y: 0.65, quantity: 180, risk: "medium" as const },
-  { id: "f3", name: "Chege Orchard", x: 0.1, y: 0.45, quantity: 450, risk: "high" as const },
-  { id: "f4", name: "Duma Fields", x: 0.35, y: 0.15, quantity: 260, risk: "low" as const },
-  { id: "f5", name: "Esther Plots", x: 0.72, y: 0.2, quantity: 520, risk: "critical" as const },
-  { id: "f6", name: "Faraji Estate", x: 0.82, y: 0.55, quantity: 390, risk: "medium" as const },
-  { id: "f7", name: "Gathoni Ranch", x: 0.6, y: 0.78, quantity: 210, risk: "high" as const },
-  { id: "f8", name: "Habari Acres", x: 0.88, y: 0.3, quantity: 440, risk: "low" as const },
-  { id: "f9", name: "Imani Farms", x: 0.3, y: 0.82, quantity: 150, risk: "critical" as const },
-  { id: "f10", name: "Juma Valley", x: 0.78, y: 0.8, quantity: 280, risk: "medium" as const },
-  { id: "f11", name: "Kamau Hills", x: 0.42, y: 0.35, quantity: 370, risk: "low" as const },
-  { id: "f12", name: "Lewa Plantation", x: 0.2, y: 0.35, quantity: 190, risk: "high" as const },
+const FARMERS: FarmerLocation[] = [
+  { id: "f1", name: "Achieng Farm", lat: -2.5167, lng: 32.9, quantity: 320, risk: "low" },
+  { id: "f2", name: "Baraka Grove", lat: -3.3869, lng: 36.6831, quantity: 180, risk: "medium" },
+  { id: "f3", name: "Chege Orchard", lat: -6.1629, lng: 35.7516, quantity: 450, risk: "high" },
+  { id: "f4", name: "Duma Fields", lat: -8.9, lng: 33.45, quantity: 260, risk: "low" },
+  { id: "f5", name: "Esther Plots", lat: -6.8167, lng: 37.6667, quantity: 520, risk: "critical" },
 ]
 
 const INITIAL_REQUESTS: PickupRequest[] = FARMERS.map((f) => ({
   id: f.id,
   farmer: f.name,
-  location: `Zone ${f.id.replace("f", "")}`,
+  location: `${f.lat.toFixed(2)}°, ${f.lng.toFixed(2)}°`,
   quantity: f.quantity,
   risk: f.risk,
   deadline: getDeadline(f.risk),
@@ -43,53 +41,8 @@ function getDeadline(risk: string) {
   return now.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false })
 }
 
-const ROUTE_COLORS = ["#4ade80", "#60a5fa", "#f59e0b", "#a78bfa", "#f472b6"]
-
-function generateRoutes(numVehicles: number) {
-  const routes = []
-  const sortedFarmers = [...FARMERS].sort((a, b) => {
-    const riskOrder = { critical: 0, high: 1, medium: 2, low: 3 }
-    return riskOrder[a.risk] - riskOrder[b.risk]
-  })
-
-  const perTruck = Math.ceil(sortedFarmers.length / numVehicles)
-
-  for (let t = 0; t < numVehicles; t++) {
-    const truckFarmers = sortedFarmers.slice(t * perTruck, (t + 1) * perTruck)
-    if (truckFarmers.length === 0) continue
-
-    const path: number[][] = [[PROCESSING_HUB.x, PROCESSING_HUB.y]]
-
-    truckFarmers.forEach((farmer) => {
-      // Add intermediate waypoints for smooth curves
-      const prevPoint = path[path.length - 1]
-      const midX = (prevPoint[0] + farmer.x) / 2 + (Math.random() - 0.5) * 0.05
-      const midY = (prevPoint[1] + farmer.y) / 2 + (Math.random() - 0.5) * 0.05
-      path.push([midX, midY])
-      path.push([farmer.x, farmer.y])
-    })
-
-    // Return to hub
-    const lastPoint = path[path.length - 1]
-    const midX = (lastPoint[0] + PROCESSING_HUB.x) / 2 + (Math.random() - 0.5) * 0.05
-    const midY = (lastPoint[1] + PROCESSING_HUB.y) / 2 + (Math.random() - 0.5) * 0.05
-    path.push([midX, midY])
-    path.push([PROCESSING_HUB.x, PROCESSING_HUB.y])
-
-    routes.push({
-      id: `route-${t}`,
-      truckId: t + 1,
-      color: ROUTE_COLORS[t % ROUTE_COLORS.length],
-      path,
-      farmers: truckFarmers.map((f) => f.id),
-    })
-  }
-
-  return routes
-}
-
 function generateAssignments(
-  routes: ReturnType<typeof generateRoutes>,
+  routes: OptimizedRoute[],
   requests: PickupRequest[]
 ): PickupRequest[] {
   return requests.map((req) => {
@@ -110,7 +63,7 @@ function generateAssignments(
 export default function DashboardPage() {
   const [config, setConfig] = useState({
     truckCapacity: 2000,
-    numVehicles: 3,
+    numVehicles: 2,
     avgSpeed: 40,
     perishWindow: 8,
     priority: "spoilage",
@@ -118,8 +71,9 @@ export default function DashboardPage() {
 
   const [isOptimizing, setIsOptimizing] = useState(false)
   const [isOptimized, setIsOptimized] = useState(false)
-  const [routes, setRoutes] = useState<ReturnType<typeof generateRoutes>>([])
+  const [routes, setRoutes] = useState<OptimizedRoute[]>([])
   const [requests, setRequests] = useState<PickupRequest[]>(INITIAL_REQUESTS)
+  const [optimizeError, setOptimizeError] = useState<string | null>(null)
 
   const totalKg = FARMERS.reduce((sum, f) => sum + f.quantity, 0)
 
@@ -142,22 +96,36 @@ export default function DashboardPage() {
     setConfig((prev) => ({ ...prev, [key]: value }))
   }, [])
 
-  const handleOptimize = useCallback(() => {
+  const handleOptimize = useCallback(async () => {
     setIsOptimizing(true)
-    // Simulate optimization engine run
-    setTimeout(() => {
-      const newRoutes = generateRoutes(config.numVehicles)
-      setRoutes(newRoutes)
-      setRequests(generateAssignments(newRoutes, INITIAL_REQUESTS))
-      setIsOptimizing(false)
+    setOptimizeError(null)
+    try {
+      const res = await fetch("/api/optimize-route", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          hub: PROCESSING_HUB,
+          farmers: FARMERS,
+          numVehicles: config.numVehicles,
+        }),
+      })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || "Optimization failed")
+      setRoutes(data.routes || [])
+      setRequests(generateAssignments(data.routes || [], INITIAL_REQUESTS))
       setIsOptimized(true)
-    }, 2000)
+    } catch (e) {
+      setOptimizeError(e instanceof Error ? e.message : "Optimization failed")
+    } finally {
+      setIsOptimizing(false)
+    }
   }, [config.numVehicles])
 
   const handleReset = useCallback(() => {
     setIsOptimized(false)
     setRoutes([])
     setRequests(INITIAL_REQUESTS)
+    setOptimizeError(null)
   }, [])
 
   return (
@@ -165,7 +133,6 @@ export default function DashboardPage() {
       <DashboardHeader />
 
       <div className="flex flex-1 overflow-hidden">
-        {/* Left Panel - Controls */}
         <aside className="w-72 shrink-0 border-r border-border bg-card overflow-hidden">
           <ControlPanel
             config={config}
@@ -175,12 +142,14 @@ export default function DashboardPage() {
             isOptimizing={isOptimizing}
             isOptimized={isOptimized}
           />
+          {optimizeError && (
+            <p className="px-4 py-2 text-xs text-destructive">{optimizeError}</p>
+          )}
         </aside>
 
-        {/* Center - Map + Table */}
         <main className="flex flex-1 flex-col overflow-hidden">
           <div className="flex-1 min-h-0">
-            <RouteMap
+            <RouteMapGoogle
               farmers={FARMERS}
               hub={PROCESSING_HUB}
               routes={routes}
@@ -192,7 +161,6 @@ export default function DashboardPage() {
           </div>
         </main>
 
-        {/* Right Panel - Impact */}
         <aside className="w-72 shrink-0 border-l border-border bg-card overflow-hidden">
           <ImpactPanel
             isOptimized={isOptimized}
