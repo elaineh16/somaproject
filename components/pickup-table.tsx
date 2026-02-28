@@ -17,7 +17,6 @@ export interface PickupRequest {
   location: string
   quantity: number
   risk: "low" | "medium" | "high" | "critical"
-  deadline: string
   assignedTruck: string | null
   status: "pending" | "assigned" | "in-transit" | "collected"
 }
@@ -94,9 +93,6 @@ export function PickupTable({ requests = [], isOptimized }: PickupTableProps) {
                 Risk
               </TableHead>
               <TableHead className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold h-8">
-                Deadline
-              </TableHead>
-              <TableHead className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold h-8">
                 Truck
               </TableHead>
               <TableHead className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold h-8">
@@ -130,9 +126,6 @@ export function PickupTable({ requests = [], isOptimized }: PickupTableProps) {
                       <RiskIcon className="h-3 w-3" />
                       {request.risk.charAt(0).toUpperCase() + request.risk.slice(1)}
                     </Badge>
-                  </TableCell>
-                  <TableCell>
-                    <span className="text-xs text-muted-foreground font-mono">{request.deadline}</span>
                   </TableCell>
                   <TableCell>
                     <span className="text-xs font-mono text-foreground">

@@ -4,7 +4,9 @@ import { Slider } from "@/components/ui/slider"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Truck, Gauge, Clock, Leaf, RotateCcw } from "lucide-react"
+import type { FarmerLocation } from "@/lib/route-types"
 
 interface ControlPanelProps {
   config: {
@@ -14,6 +16,9 @@ interface ControlPanelProps {
     perishWindow: number
     priority: string
   }
+  farmers: FarmerLocation[]
+  selectedFarmIds: string[]
+  onToggleFarm: (id: string) => void
   onConfigChange: (key: string, value: number | string) => void
   onOptimize: () => void
   onReset: () => void
@@ -23,6 +28,9 @@ interface ControlPanelProps {
 
 export function ControlPanel({
   config,
+  farmers,
+  selectedFarmIds,
+  onToggleFarm,
   onConfigChange,
   onOptimize,
   onReset,
@@ -34,7 +42,9 @@ export function ControlPanel({
       <div className="border-b border-border px-4 py-3">
         <h2 className="text-sm font-semibold text-foreground">Route Configuration</h2>
         <p className="text-xs text-muted-foreground mt-0.5">Set parameters for optimization</p>
-
+        <p className="text-[10px] text-muted-foreground mt-1">
+          Hub location is optimized by farm production (weighted average).
+        </p>
       </div>
 
       <div className="flex-1 overflow-y-auto p-4">
@@ -69,7 +79,7 @@ export function ControlPanel({
               <div className="flex h-7 w-7 items-center justify-center rounded-md bg-primary/10">
                 <Gauge className="h-3.5 w-3.5 text-primary" />
               </div>
-              <Label className="text-xs font-medium text-foreground">Number of Trucks</Label>
+              <Label className="text-xs font-medium text-foreground">Fleet Size</Label>
             </div>
             <Slider
               value={[config.numVehicles]}
@@ -93,7 +103,7 @@ export function ControlPanel({
               <div className="flex h-7 w-7 items-center justify-center rounded-md bg-primary/10">
                 <Clock className="h-3.5 w-3.5 text-primary" />
               </div>
-              <Label className="text-xs font-medium text-foreground">Truck Avg. Speed</Label>
+              <Label className="text-xs font-medium text-foreground">Avg. Speed</Label>
             </div>
             <Slider
               value={[config.avgSpeed]}
@@ -148,6 +158,29 @@ export function ControlPanel({
                 <SelectItem value="balanced">Balanced</SelectItem>
               </SelectContent>
             </Select>
+          </div>
+
+          {/* Included Farms */}
+          <div className="flex flex-col gap-2.5">
+            <Label className="text-xs font-medium text-foreground">Included Farms</Label>
+            <div className="flex flex-col gap-1 max-h-32 overflow-y-auto pr-1">
+              {farmers.map((farm) => {
+                const checked = selectedFarmIds.includes(farm.id)
+                return (
+                  <label
+                    key={farm.id}
+                    className="flex items-center gap-2 text-[11px] text-foreground cursor-pointer"
+                  >
+                    <Checkbox
+                      className="h-3 w-3"
+                      checked={checked}
+                      onCheckedChange={() => onToggleFarm(farm.id)}
+                    />
+                    <span className="truncate">{farm.name}</span>
+                  </label>
+                )
+              })}
+            </div>
           </div>
         </div>
       </div>

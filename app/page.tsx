@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useCallback } from "react"
+import { useState, useCallback, useMemo, useEffect } from "react"
 import { DashboardHeader } from "@/components/dashboard-header"
 import { ControlPanel } from "@/components/control-panel"
 import { RouteMapGoogle } from "@/components/route-map-google"
@@ -9,35 +9,25 @@ import { PickupTable, type PickupRequest } from "@/components/pickup-table"
 import type { HubLocation, FarmerLocation, OptimizedRoute } from "@/lib/route-types"
 import { getOptimalHubLocation } from "@/lib/hub-optimizer"
 
-// Tanzania: 5 farms with real lat/lng and production (kg). Hub is computed as
-// weighted average of farm positions by quantity so higher-yield farms pull the hub closer.
+// Tanzania: 5 farms with real lat/lng and production (kg).
 const FARMERS: FarmerLocation[] = [
   { id: "f1", name: "Achieng Farm", lat: -2.5167, lng: 32.9, quantity: 320, risk: "low" },
   { id: "f2", name: "Baraka Grove", lat: -3.3869, lng: 36.6831, quantity: 180, risk: "medium" },
-  { id: "f3", name: "Chege Orchard", lat: -6.1629, lng: 35.7516, quantity: 450, risk: "high" },
+  { id: "f3", name: "Chege Orchard", lat: -2.3333, lng: 34.8333, quantity: 450, risk: "high" },
   { id: "f4", name: "Duma Fields", lat: -8.9, lng: 33.45, quantity: 260, risk: "low" },
   { id: "f5", name: "Esther Plots", lat: -6.8167, lng: 37.6667, quantity: 520, risk: "critical" },
 ]
 
-/** Hub location optimized from farm positions weighted by production (reduces travel). */
-const PROCESSING_HUB = getOptimalHubLocation(FARMERS)
-
-const INITIAL_REQUESTS: PickupRequest[] = FARMERS.map((f) => ({
-  id: f.id,
-  farmer: f.name,
-  location: `${f.lat.toFixed(2)}°, ${f.lng.toFixed(2)}°`,
-  quantity: f.quantity,
-  risk: f.risk,
-  deadline: getDeadline(f.risk),
-  assignedTruck: null,
-  status: "pending" as const,
-}))
-
-function getDeadline(risk: string) {
-  const now = new Date()
-  const hours = risk === "critical" ? 2 : risk === "high" ? 4 : risk === "medium" ? 8 : 12
-  now.setHours(now.getHours() + hours)
-  return now.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false })
+function buildRequests(farmers: FarmerLocation[]): PickupRequest[] {
+  return farmers.map((f) => ({
+    id: f.id,
+    farmer: f.name,
+    location: `${f.lat.toFixed(2)}°, ${f.lng.toFixed(2)}°`,
+    quantity: f.quantity,
+    risk: f.risk,
+    assignedTruck: null,
+    status: "pending" as const,
+  }))
 }
 
 function generateAssignments(
@@ -71,10 +61,28 @@ export default function DashboardPage() {
   const [isOptimizing, setIsOptimizing] = useState(false)
   const [isOptimized, setIsOptimized] = useState(false)
   const [routes, setRoutes] = useState<OptimizedRoute[]>([])
-  const [requests, setRequests] = useState<PickupRequest[]>(INITIAL_REQUESTS)
+  const [requests, setRequests] = useState<PickupRequest[]>(() => buildRequests(FARMERS))
   const [optimizeError, setOptimizeError] = useState<string | null>(null)
+  const [selectedFarmIds, setSelectedFarmIds] = useState<string[]>(FARMERS.map((f) => f.id))
 
-  const totalKg = FARMERS.reduce((sum, f) => sum + f.quantity, 0)
+  const activeFarmers = useMemo(
+    () => FARMERS.filter((f) => selectedFarmIds.includes(f.id)),
+    [selectedFarmIds]
+  )
+
+  const hub: HubLocation = useMemo(
+    () => getOptimalHubLocation(activeFarmers),
+    [activeFarmers]
+  )
+
+  useEffect(() => {
+    // When selected farms change, reset optimization and base requests
+    setIsOptimized(false)
+    setRoutes([])
+    setRequests(buildRequests(activeFarmers))
+  }, [activeFarmers])
+
+  const totalKg = activeFarmers.reduce((sum, f) => sum + f.quantity, 0)
 
   const metrics = {
     totalKg,
@@ -82,8 +90,8 @@ export default function DashboardPage() {
     additionalIncome: Math.round(totalKg * 0.23 * 2.4),
     avgDeliveryTime: 3.2,
     routeEfficiency: 87,
-    farmersServed: FARMERS.length,
-    totalFarmers: FARMERS.length,
+    farmersServed: activeFarmers.length,
+    totalFarmers: activeFarmers.length,
   }
 
   const comparison = {
@@ -95,6 +103,12 @@ export default function DashboardPage() {
     setConfig((prev) => ({ ...prev, [key]: value }))
   }, [])
 
+  const handleToggleFarm = useCallback((id: string) => {
+    setSelectedFarmIds((prev) =>
+      prev.includes(id) ? prev.filter((f) => f !== id) : [...prev, id]
+    )
+  }, [])
+
   const handleOptimize = useCallback(async () => {
     setIsOptimizing(true)
     setOptimizeError(null)
@@ -103,15 +117,15 @@ export default function DashboardPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          hub: PROCESSING_HUB,
-          farmers: FARMERS,
+          hub,
+          farmers: activeFarmers,
           numVehicles: config.numVehicles,
         }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || "Optimization failed")
       setRoutes(data.routes || [])
-      setRequests(generateAssignments(data.routes || [], INITIAL_REQUESTS))
+      setRequests(generateAssignments(data.routes || [], buildRequests(activeFarmers)))
       setIsOptimized(true)
     } catch (e) {
       setOptimizeError(e instanceof Error ? e.message : "Optimization failed")
@@ -123,9 +137,9 @@ export default function DashboardPage() {
   const handleReset = useCallback(() => {
     setIsOptimized(false)
     setRoutes([])
-    setRequests(INITIAL_REQUESTS)
+    setRequests(buildRequests(activeFarmers))
     setOptimizeError(null)
-  }, [])
+  }, [activeFarmers])
 
   return (
     <div className="flex h-screen flex-col bg-background">
@@ -135,6 +149,9 @@ export default function DashboardPage() {
         <aside className="w-72 shrink-0 border-r border-border bg-card overflow-hidden">
           <ControlPanel
             config={config}
+            farmers={FARMERS}
+            selectedFarmIds={selectedFarmIds}
+            onToggleFarm={handleToggleFarm}
             onConfigChange={handleConfigChange}
             onOptimize={handleOptimize}
             onReset={handleReset}
@@ -149,8 +166,8 @@ export default function DashboardPage() {
         <main className="flex flex-1 flex-col overflow-hidden">
           <div className="flex-1 min-h-0">
             <RouteMapGoogle
-              farmers={FARMERS}
-              hub={PROCESSING_HUB}
+              farmers={activeFarmers}
+              hub={hub}
               routes={routes}
               isOptimized={isOptimized}
             />
